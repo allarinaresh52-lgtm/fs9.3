@@ -1,0 +1,182 @@
+# =========================================================
+# 📦 PROJECT: Deploy Full Stack App on AWS with Load Balancing
+# =========================================================
+# STACK: React (Frontend) + Node.js/Express (Backend) + MongoDB (Optional)
+# DEPLOYMENT: AWS EC2 Instances + Application Load Balancer (ALB)
+# =========================================================
+
+# ----------------------------
+# 1️⃣ BACKEND CODE (Node.js / Express)
+# ----------------------------
+# File: backend/server.js
+const express = require("express");
+const cors = require("cors");
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+app.get("/", (req, res) => {
+  res.send("✅ Backend is running successfully!");
+});
+
+app.get("/api/message", (req, res) => {
+  res.json({ message: "Hello from the AWS Load Balanced Backend!" });
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
+
+# File: backend/package.json
+{
+  "name": "aws-backend",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5"
+  }
+}
+
+
+# ----------------------------
+# 2️⃣ FRONTEND CODE (React)
+# ----------------------------
+# File: frontend/package.json
+{
+  "name": "aws-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-scripts": "5.0.1"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build"
+  }
+}
+
+# File: frontend/src/App.js
+import React, { useEffect, useState } from "react";
+
+function App() {
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    fetch("http://<BACKEND-ALB-DNS-NAME>/api/message")
+      .then((res) => res.json())
+      .then((data) => setMessage(data.message))
+      .catch(() => setMessage("⚠️ Unable to connect to backend"));
+  }, []);
+
+  return (
+    <div style={{ textAlign: "center", marginTop: "50px" }}>
+      <h1>🚀 Full Stack App on AWS</h1>
+      <h2>{message}</h2>
+    </div>
+  );
+}
+
+export default App;
+
+# File: frontend/src/index.js
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+
+
+# ----------------------------
+# 3️⃣ DEPLOYMENT STEPS (AWS)
+# ----------------------------
+# Step 1: Create two EC2 instances
+# - One for backend (Node.js)
+# - One for frontend (React build)
+# Use Ubuntu 22.04 or Amazon Linux 2 AMI
+
+# Step 2: Connect to EC2 via SSH
+ssh -i your-key.pem ubuntu@<EC2_PUBLIC_IP>
+
+# Step 3: Install dependencies on both
+sudo apt update
+sudo apt install -y nodejs npm nginx
+
+# Step 4: Deploy backend
+git clone https://github.com/your-repo/aws-fullstack.git
+cd aws-fullstack/backend
+npm install
+node server.js &
+# The backend runs on port 5000 (default)
+
+# Step 5: Configure Security Group
+# - Allow inbound ports: 22 (SSH), 80 (HTTP), 5000 (backend)
+# - Outbound: Allow all
+
+# Step 6: Create Application Load Balancer (ALB)
+# - AWS Console → EC2 → Load Balancers → Create Application Load Balancer
+# - Listener: HTTP (port 80)
+# - Target Group: Add both backend EC2 instances (port 5000)
+# - Health check path: /
+# - Note the ALB DNS name (e.g. http://my-loadbalancer-1234.us-east-1.elb.amazonaws.com)
+
+# Step 7: Build and Deploy Frontend
+cd ~/aws-fullstack/frontend
+npm install
+npm run build
+
+# Copy build files to Nginx web root
+sudo rm -rf /var/www/html/*
+sudo cp -r build/* /var/www/html/
+
+# Configure Nginx
+sudo bash -c 'cat > /etc/nginx/sites-available/default <<EOF
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    root /var/www/html;
+    index index.html;
+    server_name _;
+    location / {
+        try_files \$uri /index.html;
+    }
+}
+EOF'
+
+sudo systemctl restart nginx
+
+# Step 8: Update Frontend API URL
+# In frontend/src/App.js, replace <BACKEND-ALB-DNS-NAME> with your ALB DNS.
+
+# Step 9: (Optional) Add Domain and SSL
+# - Register domain in Route 53.
+# - Create A record → Alias → point to ALB DNS.
+# - Use AWS Certificate Manager for HTTPS setup.
+
+# ----------------------------
+# 4️⃣ TEST
+# ----------------------------
+# - Visit http://<frontend-ec2-public-ip> or your domain.
+# - You should see: “🚀 Full Stack App on AWS”
+# - Backend message fetched through ALB.
+# - Try stopping one backend instance → ALB still routes requests to the other!
+
+# ----------------------------
+# ✅ EXPECTED OUTPUT
+# ----------------------------
+# - Fully working full stack app (React + Node.js)
+# - Accessed via public DNS / domain
+# - Load balancer distributes backend traffic
+# - High availability and scalability achieved
